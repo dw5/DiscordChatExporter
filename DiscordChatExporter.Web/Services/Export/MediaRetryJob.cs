@@ -22,13 +22,9 @@ public sealed class MediaRetryJob(DiscordClient discord, ManifestStore manifest,
 
         var failed = manifest.GetFailedAssets(onlyUnrecovered: true);
         var total = failed.Count;
-        if (total == 0)
-        {
-            job.Log("No missing attachments to recover.");
-            return;
-        }
+        if (total > 0)
+            job.Log($"Attempting to recover {total} attachment(s)...");
 
-        job.Log($"Attempting to recover {total} attachment(s)...");
         var recovered = 0;
         var stillMissing = 0;
         var processed = 0;
@@ -79,18 +75,33 @@ public sealed class MediaRetryJob(DiscordClient discord, ManifestStore manifest,
             job.ReportProgress((double)processed / total, $"{recovered} recovered");
         }
 
-        // Flip channels whose attachments are now all recovered to a clean 'complete' status.
+        // A previous retry may have stopped after saving its last file but before updating
+        // channel status. Reconcile even when there were no pending downloads this time.
         await manifest.FlushAsync();
+        var assets = manifest.GetFailedAssets(onlyUnrecovered: false).ToLookup(a => a.ChannelId);
+
+        bool IsRecovered(FailedAssetRecord asset)
+        {
+            if (asset.LocalPath is null)
+                return false;
+
+            var name = ExportAssetDownloader.GetTargetFileName(asset.Url);
+            return File.Exists(Path.Combine(mediaDir, name));
+        }
+
         foreach (var channel in manifest.GetChannels())
         {
             if (channel.Status != ChannelExportStatus.CompleteMediaErrors)
                 continue;
 
-            var remaining = manifest
-                .GetFailedAssets(onlyUnrecovered: true)
-                .Count(a => a.ChannelId == channel.Id);
-
-            if (remaining == 0)
+            // Older manifests could lose rows when a URL failed in multiple channels.
+            // Require evidence for every failure before enabling deletion by default.
+            var failures = assets[channel.Id];
+            if (
+                channel.FailedAttachmentCount > 0
+                && failures.Count() == channel.FailedAttachmentCount
+                && failures.All(IsRecovered)
+            )
             {
                 await manifest.SetChannelStatusAsync(
                     channel.Id,

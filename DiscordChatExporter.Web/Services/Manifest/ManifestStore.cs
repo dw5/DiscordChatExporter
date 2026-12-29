@@ -116,8 +116,8 @@ public sealed class ManifestStore : IAsyncDisposable
 
         // Older manifests keyed failed_asset by (message_id, url) only, so the same URL failing in
         // two channels collapsed to one row and a channel could be wrongly promoted to Complete
-        // (R4). Rebuild the table keyed by (channel_id, message_id, url). Recovery state is only
-        // ever repopulated by a fresh export/retry, so dropping any stale rows is safe.
+        // (R4). Re-key the surviving rows. Media retry checks them against the original failure
+        // count because migration cannot reconstruct rows lost to the old key.
         var channelInFailedAssetPk = false;
         var failedAssetExists = false;
         using (var cmd = conn.CreateCommand())

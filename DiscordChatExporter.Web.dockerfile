@@ -1,5 +1,5 @@
 # -- Build
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build
 
 ARG TARGETARCH
 ARG VERSION=0.0.0
@@ -24,7 +24,7 @@ RUN dotnet publish DiscordChatExporter.Web \
     --output DiscordChatExporter.Web/bin/publish/
 
 # -- Run
-FROM --platform=$TARGETPLATFORM mcr.microsoft.com/dotnet/runtime-deps:10.0-alpine AS run
+FROM --platform=$TARGETPLATFORM mcr.microsoft.com/dotnet/runtime-deps:11.0-alpine AS run
 
 LABEL org.opencontainers.image.title="DiscordChatExporter.Web"
 LABEL org.opencontainers.image.description="Browser UI for DiscordChatExporter: one-click server export and selective message deletion."

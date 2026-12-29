@@ -3,6 +3,10 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using DiscordChatExporter.Core.Discord;
+using DiscordChatExporter.Core.Exporting;
+using DiscordChatExporter.Web.Services;
+using DiscordChatExporter.Web.Services.Export;
 using DiscordChatExporter.Web.Services.Manifest;
 using Xunit;
 
@@ -273,6 +277,68 @@ public class ManifestStoreTests : IAsyncLifetime
 
         var failed = store.GetFailedAssets(onlyUnrecovered: true);
         failed.Select(f => f.ChannelId).Should().BeEquivalentTo("chanA", "chanB");
+    }
+
+    [Theory]
+    [InlineData(2, true, ChannelExportStatus.CompleteMediaErrors)]
+    [InlineData(1, false, ChannelExportStatus.CompleteMediaErrors)]
+    [InlineData(1, true, ChannelExportStatus.Complete)]
+    public async Task Media_retry_requires_all_original_failures_to_be_recovered(
+        int failureCount,
+        bool fileExists,
+        ChannelExportStatus expected
+    )
+    {
+        await using var store = Open();
+        await store.InitRunAsync(
+            new RunRecord("r", "g", "Guild", "me", "User", DateTimeOffset.UtcNow, null, "Json", 0)
+        );
+        await store.UpsertChannelAsync(
+            new ChannelRecord(
+                "c1",
+                null,
+                "general",
+                "Guild / general",
+                "general",
+                0,
+                false,
+                false,
+                ChannelExportStatus.CompleteMediaErrors,
+                1,
+                null,
+                failureCount
+            )
+        );
+
+        // Simulate a retry interrupted after recording recovery but before updating the channel.
+        const string url = "https://cdn.discordapp.com/attachments/1/2/file.png";
+        var media = Directory.CreateDirectory(Path.Combine(_dir, "media"));
+        var path = Path.Combine(media.FullName, ExportAssetDownloader.GetTargetFileName(url));
+        if (fileExists)
+            await File.WriteAllTextAsync(path, "recovered", TestContext.Current.CancellationToken);
+        await store.RecordFailedAssetAsync("1", "c1", url);
+        await store.SetFailedAssetRecoveredAsync(url, path);
+
+        // A pending download elsewhere used to promote channels with lost rows. Seed the
+        // downloader cache on disk so the retry never needs Discord.
+        if (failureCount > 1)
+        {
+            const string other = "https://cdn.discordapp.com/attachments/3/4/other.png";
+            var name = ExportAssetDownloader.GetTargetFileName(other);
+            var cached = Path.Combine(media.FullName, name);
+            await File.WriteAllTextAsync(cached, "cached", TestContext.Current.CancellationToken);
+            await store.RecordFailedAssetAsync("", "c2", other);
+        }
+
+        var revision = store.GetManifestRevision();
+
+        var retry = new MediaRetryJob(new DiscordClient("unused"), store, _dir);
+        var job = new Job("job", JobKind.MediaRetry, "r");
+        await retry.RunAsync(job, TestContext.Current.CancellationToken);
+
+        store.GetChannels().Single().Status.Should().Be(expected);
+        var change = expected == ChannelExportStatus.Complete ? 1 : 0;
+        store.GetManifestRevision().Should().Be(revision + change);
     }
 
     [Fact]
