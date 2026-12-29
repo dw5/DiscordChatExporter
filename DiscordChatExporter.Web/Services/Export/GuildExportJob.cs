@@ -8,6 +8,7 @@ using DiscordChatExporter.Core.Discord;
 using DiscordChatExporter.Core.Discord.Data;
 using DiscordChatExporter.Core.Exceptions;
 using DiscordChatExporter.Core.Exporting;
+using DiscordChatExporter.Core.Exporting.Filtering;
 using DiscordChatExporter.Web.Services.Manifest;
 using Gress;
 
@@ -113,15 +114,16 @@ public sealed class GuildExportJob(
 
         // 3. Export each channel into all requested formats in one pass
         var parallelLimit = options.ParallelLimit ?? (tokenKind == TokenKind.Bot ? 3 : 1);
-        var exporter = new ChannelExporter(discord);
-
-        // "Only my messages" narrows the export (and therefore what can be deleted) to the
-        // signed-in account's own messages, matched by author ID.
-        var messageFilter = options.OnlyMyMessages
-            ? DiscordChatExporter.Core.Exporting.Filtering.MessageFilter.Parse(
-                $"from:{currentUser.Id}"
-            )
-            : DiscordChatExporter.Core.Exporting.Filtering.MessageFilter.Null;
+        var exporter = new ChannelExporter(discord)
+        {
+            SelectMessages = options.HasContext
+                ? messages => SelectContext(messages, currentUser.Id, options)
+                : null,
+        };
+        var messageFilter =
+            options.OnlyMyMessages && !options.HasContext
+                ? MessageFilter.Parse($"from:{currentUser.Id}")
+                : MessageFilter.Null;
         var completed = 0;
         var total = exportable.Length;
 
@@ -165,8 +167,8 @@ public sealed class GuildExportJob(
                             outputBase,
                             mediaBase,
                             format,
-                            null,
-                            null,
+                            after: options.AfterId,
+                            before: options.BeforeId,
                             DiscordChatExporter.Core.Exporting.Partitioning.PartitionLimit.Null,
                             messageFilter,
                             false,
@@ -306,9 +308,42 @@ public sealed class GuildExportJob(
         return runId;
     }
 
+    internal static async IAsyncEnumerable<Message> SelectContext(
+        IAsyncEnumerable<Message> messages,
+        Snowflake authorId,
+        ExportOptions options
+    )
+    {
+        // Buffer only messages not yet emitted, so overlapping windows never repeat a message.
+        var pending = new Queue<Message>();
+        var remaining = 0;
+        await foreach (var message in messages)
+        {
+            if (message.Author.Id == authorId)
+            {
+                while (pending.TryDequeue(out var previous))
+                    yield return previous;
+
+                remaining = options.ContextAfter;
+                yield return message;
+            }
+            else if (remaining > 0)
+            {
+                remaining--;
+                yield return message;
+            }
+            else if (options.ContextBefore > 0)
+            {
+                if (pending.Count == options.ContextBefore)
+                    pending.Dequeue();
+                pending.Enqueue(message);
+            }
+        }
+    }
+
     // Writes a portable per-channel status + failed-asset snapshot next to the export, so the run is
     // diagnosable without the SQLite manifest. Best-effort: a write failure never fails the export.
-    private static async Task WriteSummaryAsync(
+    private async Task WriteSummaryAsync(
         string runId,
         string runDir,
         Guild guild,
@@ -325,6 +360,8 @@ public sealed class GuildExportJob(
                 runId,
                 guild = new { id = guild.Id.ToString(), name = guild.Name },
                 generatedAt = DateTimeOffset.UtcNow,
+                after = options.After,
+                before = options.Before,
                 channels = channels
                     .Select(c => new
                     {
@@ -378,7 +415,7 @@ public sealed class GuildExportJob(
     }
 
     // Returns false if the message was skipped (not recorded).
-    private static bool WriteMessage(ManifestStore manifest, Channel channel, Message message)
+    internal static bool WriteMessage(ManifestStore manifest, Channel channel, Message message)
     {
         // A regular thread's starter message has the same ID as the thread and is also exported by
         // the parent channel, so skip it here to avoid double-counting. But a forum/media post's

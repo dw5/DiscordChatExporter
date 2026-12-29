@@ -178,6 +178,16 @@ public static class ApiEndpoints
                         new { error = "Direct messages aren't supported — choose a server." }
                     );
                 var options = body.Options ?? new ExportOptions();
+                var minContext = Math.Min(options.ContextBefore, options.ContextAfter);
+                if (options.OnlyMyMessages && minContext < 0)
+                    return Results.BadRequest(new { error = "Context counts cannot be negative." });
+                if (options.After >= options.Before)
+                    return Results.BadRequest(new { error = "After must be earlier than Before." });
+
+                // Later timestamps would wrap around when shifted into a Discord snowflake.
+                var latest = new Snowflake(ulong.MaxValue).ToDate();
+                if (options.After > latest || options.Before > latest)
+                    return Results.BadRequest(new { error = "Date exceeds Discord's ID range." });
 
                 var job = jobs.TryStart(
                     JobKind.Export,

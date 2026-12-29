@@ -14,6 +14,9 @@ public record ChannelExportResult(long MessagesExported, IReadOnlyList<string> F
 
 public class ChannelExporter(DiscordClient discord)
 {
+    // Applied once per channel, within the requested date range, before all outputs and callbacks.
+    public Func<IAsyncEnumerable<Message>, IAsyncEnumerable<Message>>? SelectMessages { get; init; }
+
     public async ValueTask ExportChannelAsync(
         ExportRequest request,
         IProgress<Percentage>? progress = null,
@@ -129,6 +132,9 @@ public class ChannelExporter(DiscordClient discord)
                     request.StrictMessageDiscovery,
                     cancellationToken
                 );
+
+            if (SelectMessages is not null)
+                messages = SelectMessages(messages);
 
             await foreach (var message in messages)
             {

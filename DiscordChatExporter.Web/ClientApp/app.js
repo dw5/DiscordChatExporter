@@ -194,6 +194,22 @@ async function showExportSetup(guild) {
   const modeEverything = el("input", { type: "radio", name: "mode", value: "all", checked: true });
   const modeMine = el("input", { type: "radio", name: "mode", value: "mine" });
 
+  const countInput = () => el("input", { type: "number", min: 0, max: 2147483647, step: 1, value: 0 });
+  const contextBefore = countInput();
+  const contextAfter = countInput();
+  const contextFields = el("div", { class: "hidden" },
+    el("div", { class: "row", style: "max-width:420px" },
+      el("label", {}, "Messages of context before", contextBefore),
+      el("label", {}, "Messages of context after", contextAfter),
+    ),
+    el("p", { class: "muted small" }, "Include nearby messages from others within the date range. Set both to 0 for your messages alone."),
+  );
+  modeMine.addEventListener("change", () => contextFields.classList.remove("hidden"));
+  modeEverything.addEventListener("change", () => contextFields.classList.add("hidden"));
+
+  const after = el("input", { type: "datetime-local" });
+  const before = el("input", { type: "datetime-local" });
+
   // Channel scope
   const chanAll = el("input", { type: "radio", name: "chans", value: "all", checked: true });
   const chanPick = el("input", { type: "radio", name: "chans", value: "pick" });
@@ -232,6 +248,13 @@ async function showExportSetup(guild) {
   const btn = el("button", {}, "Start backup");
 
   btn.addEventListener("click", async () => {
+    if (modeMine.checked && (!contextBefore.reportValidity() || !contextAfter.reportValidity())) return;
+    if (!after.reportValidity() || !before.reportValidity()) return;
+    if (after.value && before.value && new Date(after.value) >= new Date(before.value)) {
+      alert("After must be earlier than Before.");
+      return;
+    }
+
     const formats = [];
     if (fmtHtml.checked) formats.push("HtmlDark");
     if (fmtJson.checked) formats.push("Json");
@@ -254,7 +277,11 @@ async function showExportSetup(guild) {
           includeVoiceChannels: voice.checked,
           downloadMedia: media.checked,
           formatMarkdown: true,
+          after: after.value ? new Date(after.value).toISOString() : undefined,
+          before: before.value ? new Date(before.value).toISOString() : undefined,
           onlyMyMessages: modeMine.checked,
+          contextBefore: modeMine.checked ? Number(contextBefore.value) : 0,
+          contextAfter: modeMine.checked ? Number(contextAfter.value) : 0,
           channelIds,
           formats,
         },
@@ -277,8 +304,17 @@ async function showExportSetup(guild) {
       el("p", { class: "muted" }, "A backup is required before anything can be deleted — you can only ever delete messages that were backed up here."),
 
       el("h3", {}, "What to back up"),
-      el("div", { class: "check" }, modeEverything, el("label", {}, el("strong", {}, "Everything"), el("div", { class: "muted small" }, "All messages from everyone (a full archive)."))),
-      el("div", { class: "check" }, modeMine, el("label", {}, el("strong", {}, "Only messages I sent"), el("div", { class: "muted small" }, `Only ${state.session.user.name}'s messages — lighter, and the usual choice if you just want to clean up after yourself.`))),
+      el("div", { class: "check" }, modeEverything, el("label", {}, el("strong", {}, "Everything"), el("div", { class: "muted small" }, "Messages from everyone in the selected channels and date range."))),
+      el("div", { class: "check" }, modeMine, el("label", {}, el("strong", {}, "Only messages I sent"), el("div", { class: "muted small" }, `Back up messages sent by ${state.session.user.name}, with optional context.`))),
+
+      contextFields,
+
+      el("h3", {}, "Date range"),
+      el("div", { class: "row" },
+        el("label", {}, "Only messages after", after),
+        el("label", {}, "Only messages before", before),
+      ),
+      el("p", { class: "muted small" }, "Times are local. Leave either end blank for no limit, or both blank for all dates."),
 
       el("h3", {}, "Which channels"),
       el("div", { class: "check" }, chanAll, el("label", {}, "All channels")),

@@ -115,6 +115,8 @@ label {
   margin: 10px 0 4px;
 }
 
+input[type="datetime-local"],
+input[type="number"],
 input[type="text"],
 input[type="password"],
 input[type="search"],

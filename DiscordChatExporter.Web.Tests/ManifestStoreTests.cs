@@ -1,11 +1,14 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using DiscordChatExporter.Core.Discord;
+using DiscordChatExporter.Core.Discord.Data;
 using DiscordChatExporter.Core.Exporting;
 using DiscordChatExporter.Web.Services;
+using DiscordChatExporter.Web.Services.Deletion;
 using DiscordChatExporter.Web.Services.Export;
 using DiscordChatExporter.Web.Services.Manifest;
 using Xunit;
@@ -53,6 +56,104 @@ public class ManifestStoreTests : IAsyncLifetime
             false,
             MessageDeleteStatus.None
         );
+
+    [Theory]
+    [InlineData("ooomomooo", 2, 1, "234567", "46")]
+    [InlineData("ommooo", 0, 2, "2345", "23")]
+    [InlineData("omooom", 1, 0, "1256", "26")]
+    [InlineData("oooo", 2, 2, "", "")]
+    public async Task Context_preserves_order_and_only_mine_are_deletion_candidates(
+        string authors,
+        int before,
+        int after,
+        string expectedIds,
+        string expectedMine
+    )
+    {
+        await using var store = Open();
+        await store.InitRunAsync(
+            new RunRecord("r", "1", "Guild", "10", "User", DateTimeOffset.UtcNow, null, "Json", 0)
+        );
+        var channel = new Channel(
+            new Snowflake(2),
+            ChannelKind.GuildTextChat,
+            new Snowflake(1),
+            null,
+            "chat",
+            null,
+            null,
+            null,
+            false,
+            new Snowflake((ulong)authors.Length)
+        );
+        await store.UpsertChannelAsync(
+            new ChannelRecord(
+                "2",
+                null,
+                "chat",
+                "chat",
+                "",
+                0,
+                false,
+                false,
+                ChannelExportStatus.Complete,
+                expectedIds.Length,
+                null,
+                0
+            )
+        );
+
+        var options = new ExportOptions
+        {
+            OnlyMyMessages = true,
+            ContextBefore = before,
+            ContextAfter = after,
+        };
+        var source = authors
+            .Select(
+                (author, index) =>
+                    Message.Parse(
+                        JsonSerializer.SerializeToElement(
+                            new
+                            {
+                                id = (index + 1).ToString(),
+                                type = 0,
+                                author = new
+                                {
+                                    id = author == 'm' ? "10" : "20",
+                                    username = "user",
+                                },
+                                timestamp = DateTimeOffset.UtcNow,
+                                content = "hello",
+                            }
+                        )
+                    )
+            )
+            .ToAsyncEnumerable();
+
+        var selected = GuildExportJob.SelectContext(source, new Snowflake(10), options);
+        var ids = "";
+        await foreach (var message in selected)
+        {
+            ids += message.Id.ToString();
+            GuildExportJob.WriteMessage(store, channel, message).Should().BeTrue();
+        }
+        ids.Should().Be(expectedIds);
+        await store.FlushAsync();
+
+        var (_, channels, messages) = store.ReadPlanningSnapshot();
+        messages.Should().HaveCount(expectedIds.Length);
+        foreach (var message in messages)
+            message.AuthorId.Should().Be(expectedMine.Contains(message.Id) ? "10" : "20");
+
+        var plan = DeletionPlanner.BuildPlan(
+            channels,
+            messages,
+            new DeletionCriteria { Scope = DeletionScope.Mine },
+            "10"
+        );
+        plan.CandidateMessageIds.Should().BeEquivalentTo(expectedMine.Select(c => c.ToString()));
+    }
 
     [Fact]
     public async Task Batched_writes_from_parallel_producers_all_land()
