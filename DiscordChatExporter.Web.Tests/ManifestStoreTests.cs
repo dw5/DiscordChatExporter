@@ -12,14 +12,14 @@ public class ManifestStoreTests : IAsyncLifetime
 {
     private string _dir = "";
 
-    public Task InitializeAsync()
+    public ValueTask InitializeAsync()
     {
         _dir = Path.Combine(Path.GetTempPath(), "dce-manifest-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         try
         {
@@ -29,7 +29,7 @@ public class ManifestStoreTests : IAsyncLifetime
         {
             // best effort
         }
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     private ManifestStore Open() => ManifestStore.Create(Path.Combine(_dir, "m.db"));

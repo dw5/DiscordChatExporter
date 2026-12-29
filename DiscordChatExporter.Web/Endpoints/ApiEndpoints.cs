@@ -29,23 +29,20 @@ public static class ApiEndpoints
 
     private static void MapSession(IEndpointRouteBuilder app)
     {
-        app.MapGet(
-            "/api/session",
-            (DiscordSession session) =>
-            {
-                var state = session.Current;
-                return state is null
-                    ? Results.Ok(new { authenticated = false })
-                    : Results.Ok(
-                        new
-                        {
-                            authenticated = true,
-                            user = Describe(state.User),
-                            tokenKind = state.TokenKind.ToString(),
-                        }
-                    );
-            }
-        );
+        app.MapGet("/api/session", (DiscordSession session) =>
+        {
+            var state = session.Current;
+            return state is null
+                ? Results.Ok(new { authenticated = false })
+                : Results.Ok(
+                    new
+                    {
+                        authenticated = true,
+                        user = Describe(state.User),
+                        tokenKind = state.TokenKind.ToString(),
+                    }
+                );
+        });
 
         app.MapPost(
             "/api/session",
@@ -81,52 +78,46 @@ public static class ApiEndpoints
             }
         );
 
-        app.MapDelete(
-            "/api/session",
-            (DiscordSession session, JobManager jobs) =>
+        app.MapDelete("/api/session", (DiscordSession session, JobManager jobs) =>
+        {
+            if (!jobs.TryBeginSessionChange())
+                return Results.Conflict(new { error = "A job is running." });
+            try
             {
-                if (!jobs.TryBeginSessionChange())
-                    return Results.Conflict(new { error = "A job is running." });
-                try
-                {
-                    session.SignOut();
-                    return Results.Ok();
-                }
-                finally
-                {
-                    jobs.EndSessionChange();
-                }
+                session.SignOut();
+                return Results.Ok();
             }
-        );
+            finally
+            {
+                jobs.EndSessionChange();
+            }
+        });
     }
 
     private static void MapGuilds(IEndpointRouteBuilder app)
     {
-        app.MapGet(
-            "/api/guilds",
-            async (DiscordSession session, CancellationToken ct) =>
-            {
-                var state = session.Current;
-                if (state is null)
-                    return Results.Unauthorized();
+        app.MapGet("/api/guilds", async (DiscordSession session, CancellationToken ct) =>
+        {
+            var state = session.Current;
+            if (state is null)
+                return Results.Unauthorized();
 
-                var guilds = new List<object>();
-                await foreach (var guild in state.Client.GetUserGuildsAsync(ct))
-                {
-                    if (guild.Id == Guild.DirectMessages.Id)
-                        continue;
-                    guilds.Add(
-                        new
-                        {
-                            id = guild.Id.ToString(),
-                            name = guild.Name,
-                            icon = guild.IconUrl,
-                        }
-                    );
-                }
-                return Results.Ok(guilds);
+            var guilds = new List<object>();
+            await foreach (var guild in state.Client.GetUserGuildsAsync(ct))
+            {
+                if (guild.Id == Guild.DirectMessages.Id)
+                    continue;
+                guilds.Add(
+                    new
+                    {
+                        id = guild.Id.ToString(),
+                        name = guild.Name,
+                        icon = guild.IconUrl,
+                    }
+                );
             }
-        );
+            return Results.Ok(guilds);
+        });
 
         app.MapGet(
             "/api/guilds/{guildId}/channels",
@@ -212,70 +203,64 @@ public static class ApiEndpoints
             }
         );
 
-        app.MapGet(
-            "/api/exports",
-            (RunRegistry registry) =>
-            {
-                var runs = registry
-                    .ListRuns()
-                    .Select(r =>
+        app.MapGet("/api/exports", (RunRegistry registry) =>
+        {
+            var runs = registry
+                .ListRuns()
+                .Select(r =>
+                {
+                    var manifest = registry.OpenManifest(r.Dir);
+                    var run = manifest.GetRun();
+                    return new
                     {
-                        var manifest = registry.OpenManifest(r.Dir);
-                        var run = manifest.GetRun();
-                        return new
-                        {
-                            runId = r.RunId,
-                            guild = run?.GuildName ?? r.GuildFolder,
-                            startedAt = run?.StartedAt,
-                            finishedAt = run?.FinishedAt,
-                        };
-                    })
-                    .ToArray();
-                return Results.Ok(runs);
-            }
-        );
+                        runId = r.RunId,
+                        guild = run?.GuildName ?? r.GuildFolder,
+                        startedAt = run?.StartedAt,
+                        finishedAt = run?.FinishedAt,
+                    };
+                })
+                .ToArray();
+            return Results.Ok(runs);
+        });
 
-        app.MapGet(
-            "/api/exports/{runId}",
-            (string runId, RunRegistry registry) =>
-            {
-                var manifest = registry.OpenManifestForRun(runId);
-                if (manifest is null)
-                    return Results.NotFound();
+        app.MapGet("/api/exports/{runId}", (string runId, RunRegistry registry) =>
+        {
+            var manifest = registry.OpenManifestForRun(runId);
+            if (manifest is null)
+                return Results.NotFound();
 
-                var run = manifest.GetRun();
-                var channels = manifest
-                    .GetChannels()
-                    .Select(c => new
+            var run = manifest.GetRun();
+            var channels = manifest
+                .GetChannels()
+                .Select(c => new
+                {
+                    id = c.Id,
+                    name = c.HierarchicalName,
+                    status = c.Status.ToString(),
+                    messageCount = c.MessageCount,
+                    failedAttachmentCount = c.FailedAttachmentCount,
+                    error = c.Error,
+                })
+                .ToArray();
+
+            return Results.Ok(
+                new
+                {
+                    run = new
                     {
-                        id = c.Id,
-                        name = c.HierarchicalName,
-                        status = c.Status.ToString(),
-                        messageCount = c.MessageCount,
-                        failedAttachmentCount = c.FailedAttachmentCount,
-                        error = c.Error,
-                    })
-                    .ToArray();
-
-                return Results.Ok(
-                    new
-                    {
-                        run = new
-                        {
-                            run?.RunId,
-                            run?.GuildId,
-                            run?.GuildName,
-                            run?.MeUserId,
-                            run?.TokenKind,
-                            run?.StartedAt,
-                            run?.FinishedAt,
-                            run?.ManifestRevision,
-                        },
-                        channels,
-                    }
-                );
-            }
-        );
+                        run?.RunId,
+                        run?.GuildId,
+                        run?.GuildName,
+                        run?.MeUserId,
+                        run?.TokenKind,
+                        run?.StartedAt,
+                        run?.FinishedAt,
+                        run?.ManifestRevision,
+                    },
+                    channels,
+                }
+            );
+        });
 
         app.MapGet(
             "/api/exports/{runId}/messages",
@@ -701,38 +686,32 @@ public static class ApiEndpoints
 
     private static void MapJobs(IEndpointRouteBuilder app)
     {
-        app.MapGet(
-            "/api/jobs/current",
-            (JobManager jobs) =>
-            {
-                var job = jobs.Current;
-                return job is null
-                    ? Results.Ok(new { running = false })
-                    : Results.Ok(
-                        new
-                        {
-                            running = job.State == JobState.Running,
-                            jobId = job.Id,
-                            kind = job.Kind.ToString(),
-                            state = job.State.ToString(),
-                            runId = job.RunId,
-                            progress = job.Progress,
-                        }
-                    );
-            }
-        );
+        app.MapGet("/api/jobs/current", (JobManager jobs) =>
+        {
+            var job = jobs.Current;
+            return job is null
+                ? Results.Ok(new { running = false })
+                : Results.Ok(
+                    new
+                    {
+                        running = job.State == JobState.Running,
+                        jobId = job.Id,
+                        kind = job.Kind.ToString(),
+                        state = job.State.ToString(),
+                        runId = job.RunId,
+                        progress = job.Progress,
+                    }
+                );
+        });
 
-        app.MapPost(
-            "/api/jobs/{jobId}/cancel",
-            (string jobId, JobManager jobs) =>
-            {
-                var job = jobs.Get(jobId);
-                if (job is null)
-                    return Results.NotFound();
-                job.Cancel();
-                return Results.Ok();
-            }
-        );
+        app.MapPost("/api/jobs/{jobId}/cancel", (string jobId, JobManager jobs) =>
+        {
+            var job = jobs.Get(jobId);
+            if (job is null)
+                return Results.NotFound();
+            job.Cancel();
+            return Results.Ok();
+        });
 
         app.MapGet(
             "/api/jobs/{jobId}/events",

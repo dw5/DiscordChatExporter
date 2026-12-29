@@ -21,8 +21,7 @@ public sealed class RunRegistry : IAsyncDisposable
 
     public RunRegistry(string? dataDirOverride)
     {
-        DataDir =
-            dataDirOverride
+        DataDir = dataDirOverride
             ?? Environment.GetEnvironmentVariable("DCE_DATA_DIR")
             ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

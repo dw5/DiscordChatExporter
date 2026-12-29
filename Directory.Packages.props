@@ -13,7 +13,6 @@
     <PackageVersion Include="CliFx" Version="3.0.1" />
     <PackageVersion Include="Cogwheel" Version="2.1.2" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageVersion Include="coverlet.collector" Version="10.1.0" />
     <PackageVersion Include="CSharpier.MsBuild" Version="1.4.2" />
     <PackageVersion Include="Deorcify" Version="2.0.1" />
     <PackageVersion Include="DialogHost.Avalonia" Version="0.12.4" />
@@ -44,8 +43,8 @@
     <PackageVersion Include="ThisAssembly.Project" Version="2.1.6" />
     <PackageVersion Include="WebMarkupMin.Core" Version="2.24.2" />
     <PackageVersion Include="TUnit" Version="1.90.2" />
-    <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.2" />
     <PackageVersion Include="YoutubeExplode" Version="6.6.4" />
   </ItemGroup>
 </Project>

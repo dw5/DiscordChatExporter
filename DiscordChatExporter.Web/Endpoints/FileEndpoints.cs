@@ -20,9 +20,8 @@ public static class FileEndpoints
         // Both the bare run id and any path under it are served by the same handler, so the run
         // root lists just like any subdirectory (a redirect route would shadow the trailing-slash
         // form of the catch-all).
-        app.MapGet(
-            "/files/{runId}",
-            (string runId, RunRegistry registry, HttpContext ctx) => Serve(runId, "", registry, ctx)
+        app.MapGet("/files/{runId}", (string runId, RunRegistry registry, HttpContext ctx) =>
+            Serve(runId, "", registry, ctx)
         );
         app.MapGet(
             "/files/{runId}/{**path}",

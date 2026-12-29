@@ -29,8 +29,8 @@ if (
 }
 
 // DNS-rebinding guard: only answer to loopback host names unless explicitly extended.
-var allowedHosts =
-    Environment.GetEnvironmentVariable("DCE_ALLOWED_HOSTS") ?? "localhost;127.0.0.1;[::1]";
+var allowedHosts = Environment.GetEnvironmentVariable("DCE_ALLOWED_HOSTS")
+    ?? "localhost;127.0.0.1;[::1]";
 builder.Configuration["AllowedHosts"] = allowedHosts;
 
 // Accept and emit enums as their names (e.g. "Mine", "Json") in JSON, so the browser can send
@@ -80,8 +80,9 @@ if (!string.IsNullOrWhiteSpace(startupToken))
 // Print the access URL (and optionally open the browser) once the server is listening.
 app.Lifetime.ApplicationStarted.Register(() =>
 {
-    var address =
-        app.Urls.FirstOrDefault()?.Replace("0.0.0.0", "127.0.0.1").Replace("[::]", "127.0.0.1")
+    var address = app.Urls.FirstOrDefault()
+        ?.Replace("0.0.0.0", "127.0.0.1")
+        .Replace("[::]", "127.0.0.1")
         ?? "http://127.0.0.1:5080";
     var url = $"{address}/?key={accessGate.Key}";
 

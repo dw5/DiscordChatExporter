@@ -22,11 +22,11 @@ internal class ExportContext(
     ExportContext? cacheSource = null
 )
 {
-    private readonly Dictionary<Snowflake, Member?> _membersById =
-        cacheSource?._membersById ?? new();
+    private readonly Dictionary<Snowflake, Member?> _membersById = cacheSource?._membersById
+        ?? new();
 
-    private readonly Dictionary<Snowflake, Channel?> _channelsById =
-        cacheSource?._channelsById ?? new();
+    private readonly Dictionary<Snowflake, Channel?> _channelsById = cacheSource?._channelsById
+        ?? new();
 
     private readonly Dictionary<Snowflake, Role> _rolesById = cacheSource?._rolesById ?? new();
 

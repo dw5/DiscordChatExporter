@@ -115,15 +115,12 @@ public sealed class Job
             else
                 _subscribers.Add(channel);
         }
-        return new JobSubscription(
-            channel.Reader,
-            () =>
-            {
-                lock (_lock)
-                    _subscribers.Remove(channel);
-                channel.Writer.TryComplete();
-            }
-        );
+        return new JobSubscription(channel.Reader, () =>
+        {
+            lock (_lock)
+                _subscribers.Remove(channel);
+            channel.Writer.TryComplete();
+        });
     }
 
     private void Emit(JobEvent evt)
